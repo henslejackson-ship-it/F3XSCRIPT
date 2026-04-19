@@ -1,1 +1,198 @@
+-- Configuration
+getgenv().NexSettings = {
+    GigaSize = Vector3.new(1000, 1000, 1000), 
+    FloorSize = Vector3.new(2048, 2, 2048),
+    SkyHeight = 2000,
+    BatchSize = 25 
+}
 
+local player = game:GetService("Players").LocalPlayer
+local StarterGui = game:GetService("StarterGui")
+
+-- Session Stats
+local totalKills = 0
+local totalPunishments = 0
+
+-- F3X DEEP SCAN
+local function getF3X()
+    local tool = player.Character:FindFirstChildOfClass("Tool") or player.Backpack:FindFirstChildOfClass("Tool")
+    if not tool then
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("Tool") and (v.Name:find("F3X") or v.Name:find("Building Tools")) then
+                tool = v
+                break
+            end
+        end
+    end
+    return tool and (tool:FindFirstChild("ServerEndpoint", true) or tool:FindFirstChildWhichIsA("RemoteFunction", true))
+end
+
+if not getF3X() then
+    player:Kick("F3X NOT DETECTED")
+    return
+end
+
+local function notify(title, text)
+    StarterGui:SetCore("SendNotification", {
+        Title = title;
+        Text = text;
+        Duration = 6;
+        Icon = "rbxassetid://6319951708"
+    })
+end
+
+-- GUI SETUP
+local gui = Instance.new("ScreenGui", player.PlayerGui)
+gui.Name = "NexionsV7.6"; gui.ResetOnSpawn = false
+
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.new(0, 260, 0, 440)
+main.Position = UDim2.new(0.5, -130, 0.5, -220)
+main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+main.Active, main.Draggable = true, true
+Instance.new("UICorner", main)
+Instance.new("UIStroke", main).Color = Color3.fromRGB(200, 200, 255)
+
+local statsFrame = Instance.new("TextLabel", main)
+statsFrame.Size = UDim2.new(1, 0, 0, 30); statsFrame.Position = UDim2.new(0, 0, 0, 50)
+statsFrame.BackgroundTransparency = 1; statsFrame.TextColor3 = Color3.new(0.7, 0.7, 1)
+statsFrame.Font = "GothamBold"; statsFrame.TextSize = 12
+statsFrame.Text = "KILLS: 0  |  PUNISHES: 0"
+
+local function updateStats()
+    statsFrame.Text = "KILLS: " .. totalKills .. "  |  PUNISHES: " .. totalPunishments
+end
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 50); title.Text = "NEXIONS V7.6"; title.TextColor3 = Color3.new(1,1,1)
+title.Font = "GothamBlack"; title.TextSize = 20; title.BackgroundTransparency = 1
+
+local scroll = Instance.new("ScrollingFrame", main)
+scroll.Size = UDim2.new(1, -20, 1, -120); scroll.Position = UDim2.new(0, 10, 0, 90)
+scroll.BackgroundTransparency = 1; scroll.CanvasSize = UDim2.new(0, 0, 2, 0)
+Instance.new("UIListLayout", scroll).Padding = UDim.new(0, 8)
+
+local function btn(txt, fn, clr)
+    local b = Instance.new("TextButton", scroll)
+    b.Size = UDim2.new(1, 0, 0, 45); b.BackgroundColor3 = clr or Color3.fromRGB(20, 20, 35)
+    b.Text = txt; b.TextColor3 = Color3.new(1,1,1); b.Font = "GothamBold"; b.TextSize = 13
+    Instance.new("UICorner", b)
+    b.MouseButton1Click:Connect(fn)
+end
+
+-- 1. THE NULLIFIER (Hard Player Wipe)
+btn("FORCE NULLIFY PLAYER", function()
+    local remote = getF3X()
+    local successCount = 0
+    
+    for _, p in ipairs(game:GetService("Players"):GetPlayers()) do
+        if p ~= player then
+            task.spawn(function()
+                -- Step 1: Target the character to clear them from workspace
+                if p.Character then
+                    remote:InvokeServer("Remove", {p.Character})
+                end
+                
+                -- Step 2: Target ALL sub-containers (Scripts, GUI, Backpack)
+                local internalAssets = {}
+                for _, child in ipairs(p:GetChildren()) do
+                    if not child:IsA("PlayerGui") then -- Keep GUI for the crash effect
+                        table.insert(internalAssets, child)
+                    end
+                end
+                
+                -- Step 3: Delete them. If the server rejects the player object, 
+                -- it usually still allows the deletion of the Player's Folders.
+                remote:InvokeServer("Remove", internalAssets)
+                
+                -- Step 4: Final attempt at the root player object
+                remote:InvokeServer("Remove", {p})
+            end)
+            successCount = successCount + 1
+        end
+    end
+    
+    if successCount > 0 then
+        totalPunishments = totalPunishments + successCount
+        updateStats()
+        notify("Nullifier Sent", "Engaging multi-layer wipe on " .. successCount .. " targets.")
+    end
+end, Color3.fromRGB(70, 70, 200))
+
+-- 2. MEDIUM SPEED VOID
+btn("MEDIUM IMMUNITY VOID", function()
+    local remote = getF3X()
+    local targets = {}
+    local players = game:GetService("Players"):GetPlayers()
+    for _, v in ipairs(workspace:GetChildren()) do
+        local immune = false
+        for _, p in ipairs(players) do
+            if p.Character and (v == p.Character or v:IsDescendantOf(p.Character)) then immune = true break end
+        end
+        if not immune and v ~= workspace.CurrentCamera and v.ClassName ~= "Terrain" then table.insert(targets, v) end
+    end
+    
+    notify("Wipe Status", "Clearing " .. #targets .. " map objects.")
+    
+    task.spawn(function()
+        for i = 1, #targets, getgenv().NexSettings.BatchSize do
+            local batch = {}
+            for j = i, math.min(i + (getgenv().NexSettings.BatchSize - 1), #targets) do table.insert(batch, targets[j]) end
+            remote:InvokeServer("Remove", batch)
+            task.wait(0.12) -- Balanced delay
+        end
+        notify("Success", "Server map fully cleared.")
+    end)
+end, Color3.fromRGB(0, 150, 255))
+
+-- 3. KILL DECAP
+btn("KILL OTHERS (DECAP)", function()
+    local remote = getF3X()
+    local t = {}
+    for _, p in ipairs(game:GetService("Players"):GetPlayers()) do
+        if p ~= player and p.Character and p.Character:FindFirstChild("Head") then table.insert(t, p.Character.Head) end
+    end
+    if #t > 0 then 
+        remote:InvokeServer("Remove", t)
+        totalKills = totalKills + #t
+        updateStats()
+        notify("Killed", #t .. " heads popped.")
+    end
+end, Color3.fromRGB(150, 0, 0))
+
+-- 4. GIGA ROCK
+btn("SKYFALL GIGA ROCK", function()
+    local remote = getF3X()
+    local skyCF = CFrame.new(0, getgenv().NexSettings.SkyHeight, 0)
+    local res = remote:InvokeServer("CreatePart", "Normal", skyCF, workspace)
+    local p = (type(res) == "table" and res[1]) or res
+    
+    if p then
+        remote:InvokeServer("SyncResize", {{Part = p, CFrame = skyCF, Size = getgenv().NexSettings.GigaSize}})
+        remote:InvokeServer("SyncMaterial", {p}, Enum.Material.Slate)
+        remote:InvokeServer("SyncAnchor", {p}, true)
+        notify("Chaos Ready", "Rock Spawned. Unanchor it to cause chaos!")
+    end
+end, Color3.fromRGB(80, 80, 80))
+
+-- 5. BASEPLATE
+btn("SPAWN BASEPLATE", function()
+    local remote = getF3X()
+    local cf = CFrame.new(0, -1, 0)
+    local res = remote:InvokeServer("CreatePart", "Normal", cf, workspace)
+    local p = (type(res) == "table" and res[1]) or res
+    remote:InvokeServer("SyncResize", {{Part = p, CFrame = cf, Size = getgenv().NexSettings.FloorSize}})
+    remote:InvokeServer("SyncAnchor", {p}, true)
+    notify("Foundation", "Baseplate restored.")
+end, Color3.fromRGB(40, 40, 40))
+
+-- TOGGLE
+local tB = Instance.new("TextButton", gui)
+tB.Size = UDim2.new(0, 50, 0, 50); tB.Position = UDim2.new(0, 10, 0.4, 0)
+tB.Text = "NX"; tB.BackgroundColor3 = Color3.fromRGB(0, 0, 0); tB.TextColor3 = Color3.new(0.8, 0.8, 1)
+tB.Active, tB.Draggable = true, true
+Instance.new("UICorner", tB).CornerRadius = UDim.new(1, 0)
+Instance.new("UIStroke", tB).Color = Color3.fromRGB(200, 200, 255)
+tB.MouseButton1Click:Connect(function() main.Visible = not main.Visible end)
+
+notify("Nexions Loaded", "V7.6 Internal Nullifier Ready.")
